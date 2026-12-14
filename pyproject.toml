@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "socmetrics"
+version = "0.1.0"
+description = "SOC alert & incident metrics from Wazuh data, plus a static dashboard"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Edwin Acquah" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+socmetrics = "socmetrics.metrics:main"
+
+[tool.setuptools]
+packages = ["socmetrics"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

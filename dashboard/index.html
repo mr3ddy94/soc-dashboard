@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOC Operations Dashboard</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
+  --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+  --border: rgba(255,255,255,0.10);
+  --accent: #338ced; --good: #53c556; --bad: #eb6263;
+  --sev-critical: #dc3c3d; --sev-high: #f18a59; --sev-medium: #fbb315; --sev-low: #7a7a7a;
+  --seq-0: #1e2a3a; --seq-1: #0f4a96; --seq-2: #1b64be; --seq-3: #338ced; --seq-4: #6aabf1; --seq-5: #b6d5f8;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --surface-2: #f3f3f3;
+  --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10);
+  --accent: #257de0; --good: #006c10; --bad: #c62828;
+  --sev-low: #9e9e9e;
+  --seq-0: #eef5fd; --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #519ced; --seq-4: #2370cd; --seq-5: #0e3d7e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar { max-width: 1440px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-2); }
+.spacer { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button, .btn { background: var(--surface); color: var(--ink); border: 0; padding: 6px 12px; font: inherit; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.btn { border: 1px solid var(--border); border-radius: 8px; }
+.btn:hover, .seg button:hover:not([aria-pressed="true"]) { background: var(--surface-2); }
+select { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; cursor: pointer; background: var(--surface); color: var(--ink); font: inherit; }
+.chip[aria-pressed="false"] { opacity: .45; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+label.file { position: relative; overflow: hidden; }
+label.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
+.source { font-size: 12px; color: var(--ink-2); margin-bottom: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.kpi .label { color: var(--ink-2); font-size: 12px; }
+.kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin-top: 2px; }
+.kpi .delta { font-size: 12px; color: var(--ink-2); }
+.delta .up-bad, .delta .down-bad { color: var(--bad); } .delta .up-good, .delta .down-good { color: var(--good); }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; grid-column: span 6; min-width: 0; }
+.card.wide { grid-column: span 12; } .card.third { grid-column: span 4; } .card.two-thirds { grid-column: span 8; }
+@media (max-width: 1000px) { .card, .card.third, .card.two-thirds { grid-column: span 12; } }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.card .sub { color: var(--ink-2); font-size: 12px; margin: 2px 0 10px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg text.val { fill: var(--ink); }
+.gridline { stroke: var(--grid); stroke-width: 1; } .baseline { stroke: var(--axis); stroke-width: 1; }
+.hit { fill: transparent; cursor: crosshair; }
+.hl { stroke: var(--ink); stroke-width: 1; opacity: .25; }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); opacity: 0; transition: opacity .08s; max-width: 280px; }
+#tip b { display: block; margin-bottom: 4px; } #tip .row { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+details { margin-top: 8px; font-size: 12px; color: var(--ink-2); } summary { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+td.num, th.num { text-align: right; }
+.scroll { max-height: 360px; overflow: auto; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #fff; }
+.pill.Medium { color: #0b0b0b; }
+.status { font-size: 12px; } .status.Open { color: var(--bad); } .status.In.progress { color: var(--sev-medium); }
+.ok { color: var(--good); } .breach { color: var(--bad); font-weight: 600; }
+.empty { color: var(--ink-2); padding: 24px 0; text-align: center; }
+footer { color: var(--ink-2); font-size: 12px; text-align: center; padding: 24px; }
+@media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease both; } @keyframes rise { from { opacity: 0; transform: translateY(6px); } } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>SOC Operations Dashboard<small>Wazuh alert &amp; incident metrics</small></h1>
+    <div class="seg" role="group" aria-label="Time range" id="range">
+      <button data-days="7">7d</button><button data-days="14">14d</button><button data-days="30" aria-pressed="true">30d</button>
+    </div>
+    <div id="sevFilter" role="group" aria-label="Severity filter" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <select id="agentFilter" aria-label="Host filter"><option value="">All hosts</option></select>
+    <span class="spacer"></span>
+    <label class="btn file" title="Load a Wazuh alerts.json (JSON lines) export">Load alerts.json<input type="file" id="alertsFile" accept=".json,.jsonl,.log,.txt"></label>
+    <label class="btn file" title="Load incidents.json (see README for schema)">Load incidents<input type="file" id="incFile" accept=".json"></label>
+    <button class="btn" id="theme" aria-label="Toggle light/dark theme">☀ Light</button>
+  </div>
+</header>
+
+<main>
+  <div class="source" id="source"></div>
+  <section class="kpis" id="kpis" aria-label="Key metrics"></section>
+
+  <section class="grid">
+    <article class="card wide">
+      <h2>Alert volume by day</h2>
+      <p class="sub">Stacked by severity (Wazuh rule level: 12+ critical, 8–11 high, 5–7 medium, 0–4 low)</p>
+      <div class="legend" id="sevLegend"></div>
+      <div id="chartDaily"></div>
+      <details><summary>Data table</summary><div class="scroll" id="tableDaily"></div></details>
+    </article>
+
+    <article class="card">
+      <h2>Top detection rules</h2>
+      <p class="sub">Noisiest rules are tuning candidates; rare high-level rules deserve attention</p>
+      <div id="chartRules"></div>
+    </article>
+
+    <article class="card">
+      <h2>MITRE ATT&amp;CK tactics</h2>
+      <p class="sub">Alerts mapped to tactics via Wazuh's MITRE enrichment</p>
+      <div id="chartTactics"></div>
+    </article>
+
+    <article class="card two-thirds">
+      <h2>When alerts happen</h2>
+      <p class="sub">Alerts by weekday and hour (UTC); stronger colour = more alerts</p>
+      <div id="chartHeat"></div>
+    </article>
+
+    <article class="card third">
+      <h2>Alerts by host</h2>
+      <p class="sub">Wazuh agent name</p>
+      <div id="chartAgents"></div>
+    </article>
+
+    <article class="card third">
+      <h2>Response time vs SLA</h2>
+      <p class="sub">Mean time to resolve closed incidents; tick = SLA target</p>
+      <div id="chartSla"></div>
+    </article>
+
+    <article class="card two-thirds">
+      <h2>Incidents</h2>
+      <p class="sub" id="incSub"></p>
+      <div class="scroll" id="incTable"></div>
+    </article>
+  </section>
+</main>
+<footer>Built by Edwin Acquah · sample data is synthetic · <a href="https://github.com/mr3ddy94/soc-dashboard" style="color:inherit">source on GitHub</a></footer>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script src="sample-data.js"></script>
+<script>
+"use strict";
+const SEVS = ["Critical", "High", "Medium", "Low"];
+const SEV_ICON = { Critical: "▲", High: "◆", Medium: "●", Low: "○" };
+const SLA_MIN = { Critical: 240, High: 480, Medium: 1440, Low: 2880 };
+const DAY = 86400000;
+const state = { days: 30, sev: new Set(SEVS), agent: "", alerts: [], incidents: [], source: "" };
+
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const sevColor = (s) => css(`--sev-${s.toLowerCase()}`);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => n == null ? "–" : n.toLocaleString("en-GB");
+const fmtMin = (m) => m == null || isNaN(m) ? "–" : m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`;
+const severity = (lvl) => lvl >= 12 ? "Critical" : lvl >= 8 ? "High" : lvl >= 5 ? "Medium" : "Low";
+const parseTs = (t) => new Date(String(t).replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+const NS = "http://www.w3.org/2000/svg";
+
+// ---------- data loading ----------
+function normaliseAlerts(raw) {
+  return raw.filter((a) => a && a.timestamp && a.rule).map((a) => ({
+    t: parseTs(a.timestamp).getTime(),
+    level: Number(a.rule.level) || 0,
+    sev: severity(Number(a.rule.level) || 0),
+    rule: String(a.rule.id ?? "?"),
+    desc: a.rule.description || "(no description)",
+    tactics: (a.rule.mitre && a.rule.mitre.tactic) || [],
+    agent: (a.agent && a.agent.name) || "unknown",
+  })).filter((a) => !isNaN(a.t));
+}
+function normaliseIncidents(raw) {
+  return (raw || []).map((i) => ({
+    ...i,
+    first: parseTs(i.first_seen).getTime(),
+    det: parseTs(i.detected).getTime(),
+    res: i.resolved ? parseTs(i.resolved).getTime() : null,
+  })).filter((i) => !isNaN(i.first));
+}
+function parseJsonLines(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[")) return JSON.parse(trimmed);
+  return trimmed.split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+function setData(alerts, incidents, source) {
+  state.alerts = normaliseAlerts(alerts);
+  state.incidents = normaliseIncidents(incidents);
+  state.source = source;
+  const agents = [...new Set(state.alerts.map((a) => a.agent))].sort();
+  $("agentFilter").innerHTML = `<option value="">All hosts</option>` + agents.map((a) => `<option>${esc(a)}</option>`).join("");
+  state.agent = "";
+  render();
+}
+$("alertsFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { setData(parseJsonLines(await f.text()), [], `${f.name} (loaded locally – never uploaded)`); }
+  catch (err) { alert("Could not parse alerts file: " + err.message); }
+});
+$("incFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { state.incidents = normaliseIncidents(JSON.parse(await f.text())); state.source += ` + ${f.name}`; render(); }
+  catch (err) { alert("Could not parse incidents file: " + err.message); }
+});
+
+// ---------- filters ----------
+document.querySelectorAll("#range button").forEach((b) => b.addEventListener("click", () => {
+  state.days = +b.dataset.days;
+  document.querySelectorAll("#range button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  render();
+}));
+$("sevFilter").innerHTML = SEVS.map((s) => `<button class="chip" aria-pressed="true" data-sev="${s}"><span class="sw" style="background:var(--sev-${s.toLowerCase()})"></span>${SEV_ICON[s]} ${s}</button>`).join("");
+$("sevFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sev]"); if (!b) return;
+  const s = b.dataset.sev;
+  if (state.sev.has(s) && state.sev.size > 1) state.sev.delete(s); else state.sev.add(s);
+  b.setAttribute("aria-pressed", state.sev.has(s)); render();
+});
+$("agentFilter").addEventListener("change", (e) => { state.agent = e.target.value; render(); });
+$("theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("soc-theme", root.dataset.theme); } catch {}
+  syncThemeLabel(); render();
+});
+function syncThemeLabel() { $("theme").textContent = document.documentElement.dataset.theme === "dark" ? "☀ Light" : "☾ Dark"; }
+try { const t = localStorage.getItem("soc-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+syncThemeLabel();
+
+function windowed() {
+  const end = state.alerts.length ? Math.max(...state.alerts.map((a) => a.t)) : Date.now();
+  const endDay = Math.floor(end / DAY) * DAY + DAY;            // end of last data day (UTC)
+  const start = endDay - state.days * DAY, prevStart = start - state.days * DAY;
+  const keep = (a) => state.sev.has(a.sev) && (!state.agent || a.agent === state.agent);
+  const alerts = state.alerts.filter((a) => a.t >= start && a.t < endDay && keep(a));
+  const prev = state.alerts.filter((a) => a.t >= prevStart && a.t < start && keep(a));
+  const incKeep = (i) => state.sev.has(i.severity) && (!state.agent || i.agent === state.agent);
+  const incidents = state.incidents.filter((i) => i.first >= start && i.first < endDay && incKeep(i));
+  const prevInc = state.incidents.filter((i) => i.first >= prevStart && i.first < start && incKeep(i));
+  return { alerts, prev, incidents, prevInc, start, endDay };
+}
+
+// ---------- metrics (mirrors socmetrics/metrics.py) ----------
+const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+function incMetrics(inc) {
+  const closed = inc.filter((i) => i.status === "Closed" && i.res);
+  const ttr = closed.map((i) => (i.res - i.det) / 60000);
+  return {
+    count: inc.length,
+    open: inc.filter((i) => i.status !== "Closed").length,
+    mttd: mean(inc.map((i) => (i.det - i.first) / 60000)),
+    mttr: mean(ttr),
+    sla: closed.length ? 100 * closed.filter((i) => (i.res - i.det) / 60000 <= SLA_MIN[i.severity]).length / closed.length : null,
+    fp: closed.length ? 100 * closed.filter((i) => i.false_positive).length / closed.length : null,
+  };
+}
+
+// ---------- tooltip ----------
+const tip = $("tip");
+function showTip(e, title, rows) {
+  tip.innerHTML = `<b>${esc(title)}</b>` + rows.map(([k, v, c]) => `<div class="row"><span>${c ? `<span class="sw" style="background:${c}"></span> ` : ""}${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+  tip.style.opacity = 1;
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => (tip.style.opacity = 0);
+
+// ---------- svg helpers ----------
+function svgEl(tag, attrs, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+function niceTicks(v, target = 4) {
+  const step = niceMax(Math.max(v, 1) / target), ticks = [];
+  for (let t = 0; t <= v + step * 0.999; t += step) ticks.push(+t.toFixed(6));
+  if (ticks[ticks.length - 1] < v) ticks.push(ticks[ticks.length - 1] + step);
+  return ticks;
+}
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+// Rounded top corners only (data-end), square at the baseline
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  if (h <= 0) return "";
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function rightRounded(x, y, w, h, r) {
+  r = Math.min(r, h / 2, w);
+  if (w <= 0) return "";
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+
+// ---------- charts ----------
+function dailyChart(w) {
+  const box = $("chartDaily"); box.innerHTML = "";
+  const W = box.clientWidth || 900, H = 240, m = { t: 8, r: 8, b: 26, l: 40 };
+  const days = [];
+  for (let d = w.start; d < w.endDay; d += DAY) days.push({ d, Critical: 0, High: 0, Medium: 0, Low: 0, total: 0 });
+  for (const a of w.alerts) { const i = Math.floor((a.t - w.start) / DAY); if (days[i]) { days[i][a.sev]++; days[i].total++; } }
+  const ticks = niceTicks(Math.max(1, ...days.map((d) => d.total))), max = ticks[ticks.length - 1];
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Stacked bar chart of daily alerts by severity" }, box);
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, y = (v) => m.t + ih - (v / max) * ih;
+  for (const v of ticks) {
+    svgEl("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v ? "gridline" : "baseline" }, svg);
+    svgEl("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = fmt(v);
+  }
+  const step = iw / days.length, bw = Math.max(2, Math.min(28, step - 3));
+  const order = [...SEVS].reverse(); // Low at the bottom, Critical on top
+  days.forEach((d, i) => {
+    const x = m.l + i * step + (step - bw) / 2;
+    let acc = 0;
+    const visible = order.filter((s) => d[s] > 0);
+    visible.forEach((s, j) => {
+      const y0 = y(acc), y1 = y(acc + d[s]); acc += d[s];
+      const top = j === visible.length - 1;
+      const gap = j > 0 ? 2 : 0; // 2px surface gap between stacked segments
+      const h = Math.max(0, y0 - y1 - gap);
+      if (top) svgEl("path", { d: topRounded(x, y1, bw, h, 4), fill: sevColor(s) }, svg);
+      else svgEl("rect", { x, y: y1, width: bw, height: h, fill: sevColor(s) }, svg);
+    });
+    const label = new Date(d.d);
+    if (days.length <= 14 || i % Math.ceil(days.length / 10) === 0)
+      svgEl("text", { x: x + bw / 2, y: H - 8, "text-anchor": "middle" }, svg).textContent = label.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
+    const hit = svgEl("rect", { x: m.l + i * step, y: m.t, width: step, height: ih, class: "hit" }, svg);
+    const hl = svgEl("rect", { x: m.l + i * step, y: m.t, width: step, height: ih, fill: "var(--ink)", opacity: 0 }, svg);
+    hit.addEventListener("mousemove", (e) => { hl.setAttribute("opacity", 0.05); showTip(e, label.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }), [...SEVS.filter((s) => state.sev.has(s)).map((s) => [`${SEV_ICON[s]} ${s}`, fmt(d[s]), sevColor(s)]), ["Total", fmt(d.total)]]); });
+    hit.addEventListener("mouseleave", () => { hl.setAttribute("opacity", 0); hideTip(); });
+    svg.appendChild(hit);
+  });
+  $("tableDaily").innerHTML = `<table><tr><th>Date</th>${SEVS.map((s) => `<th class=num>${s}</th>`).join("")}<th class=num>Total</th></tr>` +
+    days.map((d) => `<tr><td>${new Date(d.d).toLocaleDateString("en-GB", { timeZone: "UTC" })}</td>${SEVS.map((s) => `<td class=num>${d[s]}</td>`).join("")}<td class=num>${d.total}</td></tr>`).join("") + "</table>";
+  $("sevLegend").innerHTML = SEVS.filter((s) => state.sev.has(s)).map((s) => `<span><span class="sw" style="background:${sevColor(s)}"></span>${SEV_ICON[s]} ${s}</span>`).join("");
+}
+
+function hbar(boxId, rows, { colorFn, labelW = 210, tipFn } = {}) {
+  const box = $(boxId); box.innerHTML = "";
+  if (!rows.length) { box.innerHTML = `<div class="empty">No alerts for this filter</div>`; return; }
+  const W = box.clientWidth || 500, rowH = 26, H = rows.length * rowH + 4;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, box);
+  const max = Math.max(...rows.map((r) => r.v)), x0 = labelW, iw = W - labelW - 48;
+  svgEl("line", { x1: x0, x2: x0, y1: 0, y2: H, class: "baseline" }, svg);
+  rows.forEach((r, i) => {
+    const y = i * rowH + 4, bh = rowH - 8, w = Math.max(2, (r.v / max) * iw);
+    const t = svgEl("text", { x: x0 - 8, y: y + bh / 2 + 4, "text-anchor": "end" }, svg);
+    t.textContent = r.label.length > 34 ? r.label.slice(0, 32) + "…" : r.label;
+    svgEl("path", { d: rightRounded(x0, y, w, bh, 4), fill: colorFn ? colorFn(r) : "var(--accent)" }, svg);
+    svgEl("text", { x: x0 + w + 6, y: y + bh / 2 + 4, class: "val" }, svg).textContent = fmt(r.v);
+    const hit = svgEl("rect", { x: 0, y: y - 3, width: W, height: rowH, class: "hit" }, svg);
+    hit.addEventListener("mousemove", (e) => showTip(e, r.full || r.label, tipFn ? tipFn(r) : [["Alerts", fmt(r.v)]]));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function heatmap(w) {
+  const box = $("chartHeat"); box.innerHTML = "";
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const grid = days.map(() => Array(24).fill(0));
+  for (const a of w.alerts) { const d = new Date(a.t); grid[(d.getUTCDay() + 6) % 7][d.getUTCHours()]++; }
+  const max = Math.max(1, ...grid.flat());
+  const W = box.clientWidth || 800, m = { l: 36, t: 4, b: 22 }, cw = (W - m.l) / 24, ch = 26, H = m.t + 7 * ch + m.b;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Heatmap of alerts by weekday and hour" }, box);
+  const ramp = ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5"].map(css);
+  grid.forEach((row, r) => {
+    svgEl("text", { x: m.l - 8, y: m.t + r * ch + ch / 2 + 4, "text-anchor": "end" }, svg).textContent = days[r];
+    row.forEach((v, h) => {
+      const idx = v === 0 ? 0 : 1 + Math.min(4, Math.floor((v / max) * 5));
+      const cell = svgEl("rect", { x: m.l + h * cw + 1, y: m.t + r * ch + 1, width: cw - 2, height: ch - 2, rx: 3, fill: ramp[idx] }, svg);
+      cell.addEventListener("mousemove", (e) => showTip(e, `${days[r]} ${String(h).padStart(2, "0")}:00–${String(h).padStart(2, "0")}:59 UTC`, [["Alerts", fmt(v)]]));
+      cell.addEventListener("mouseleave", hideTip);
+    });
+  });
+  for (let h = 0; h < 24; h += 3) svgEl("text", { x: m.l + h * cw + cw / 2, y: H - 6, "text-anchor": "middle" }, svg).textContent = String(h).padStart(2, "0");
+}
+
+function slaChart(w) {
+  const box = $("chartSla"); box.innerHTML = "";
+  const closed = w.incidents.filter((i) => i.status === "Closed" && i.res);
+  const rows = SEVS.filter((s) => state.sev.has(s)).map((s) => {
+    const xs = closed.filter((i) => i.severity === s).map((i) => (i.res - i.det) / 60000);
+    return { s, v: mean(xs), n: xs.length, sla: SLA_MIN[s] };
+  }).filter((r) => r.n);
+  if (!rows.length) { box.innerHTML = `<div class="empty">${state.incidents.length ? "No closed incidents in range" : "Load incidents to see response times"}</div>`; return; }
+  const W = box.clientWidth || 380, rowH = 44, H = rows.length * rowH + 22, x0 = 92, iw = W - x0 - 16;
+  const hTicks = niceTicks(Math.max(...rows.map((r) => Math.max(r.v, r.sla))) / 60), max = hTicks[hTicks.length - 1] * 60;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Mean time to resolve versus SLA by severity" }, box);
+  for (const h of hTicks) {
+    const x = x0 + (h * 60 / max) * iw;
+    svgEl("line", { x1: x, x2: x, y1: 0, y2: H - 20, class: h ? "gridline" : "baseline" }, svg);
+    svgEl("text", { x, y: H - 6, "text-anchor": "middle" }, svg).textContent = `${h}h`;
+  }
+  rows.forEach((r, i) => {
+    const y = i * rowH + 8, bh = 18, w = (r.v / max) * iw, sx = x0 + (r.sla / max) * iw;
+    svgEl("text", { x: x0 - 8, y: y + bh / 2 + 4, "text-anchor": "end" }, svg).textContent = `${SEV_ICON[r.s]} ${r.s}`;
+    svgEl("path", { d: rightRounded(x0, y, Math.max(2, w), bh, 4), fill: sevColor(r.s) }, svg);
+    svgEl("line", { x1: sx, x2: sx, y1: y - 5, y2: y + bh + 5, stroke: "var(--ink)", "stroke-width": 2 }, svg);
+    const over = r.v > r.sla;
+    svgEl("text", { x: Math.max(x0 + w, sx) + 8, y: y + bh / 2 + 4, class: "val" }, svg).textContent = fmtMin(r.v) + (over ? " ⚠ over SLA" : "");
+    const hit = svgEl("rect", { x: 0, y: y - 6, width: W, height: rowH, class: "hit" }, svg);
+    hit.addEventListener("mousemove", (e) => showTip(e, `${r.s} incidents`, [["Mean time to resolve", fmtMin(r.v)], ["SLA target", fmtMin(r.sla)], ["Closed incidents", r.n], ["Status", over ? "Over SLA on average" : "Within SLA on average"]]));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function incidentTable(w) {
+  const inc = [...w.incidents].sort((a, b) => b.first - a.first);
+  const m = incMetrics(w.incidents);
+  $("incSub").textContent = inc.length ? `${inc.length} incidents · ${m.open} open · newest first` : "";
+  if (!inc.length) { $("incTable").innerHTML = `<div class="empty">${state.incidents.length ? "No incidents for this filter" : "No incident data loaded"}</div>`; return; }
+  $("incTable").innerHTML = `<table><tr><th>ID</th><th>Severity</th><th>Title</th><th>Status</th><th>First seen (UTC)</th><th class=num>Detect</th><th class=num>Resolve</th><th>SLA</th><th>Owner</th></tr>` +
+    inc.map((i) => {
+      const ttr = i.res ? (i.res - i.det) / 60000 : null;
+      const sla = ttr == null ? "–" : ttr <= SLA_MIN[i.severity] ? `<span class="ok">✓ Met</span>` : `<span class="breach">✕ Breached</span>`;
+      return `<tr><td>${esc(i.id)}</td><td><span class="pill ${esc(i.severity)}" style="background:${sevColor(i.severity)}">${SEV_ICON[i.severity] || ""} ${esc(i.severity)}</span></td>
+        <td>${esc(i.title)}${i.false_positive ? ' <small style="color:var(--ink-2)">(false positive)</small>' : ""}</td>
+        <td class="status ${esc(i.status)}">${esc(i.status)}</td>
+        <td>${new Date(i.first).toISOString().slice(0, 16).replace("T", " ")}</td>
+        <td class=num>${fmtMin((i.det - i.first) / 60000)}</td><td class=num>${fmtMin(ttr)}</td><td>${sla}</td><td>${esc(i.owner || "–")}</td></tr>`;
+    }).join("") + "</table>";
+}
+
+function kpis(w) {
+  const cur = incMetrics(w.incidents), prev = incMetrics(w.prevInc);
+  const crit = w.alerts.filter((a) => a.sev === "Critical" || a.sev === "High").length;
+  const critPrev = w.prev.filter((a) => a.sev === "Critical" || a.sev === "High").length;
+  const delta = (now, before, higherIsBad = true) => {
+    if (before == null || now == null || before === 0) return `<span>no prior period</span>`;
+    const pct = ((now - before) / before) * 100, up = pct >= 0;
+    const cls = up ? (higherIsBad ? "up-bad" : "up-good") : (higherIsBad ? "down-good" : "down-bad");
+    return `<span class="${cls}">${up ? "▲" : "▼"} ${Math.abs(pct).toFixed(0)}%</span> vs prior ${state.days}d`;
+  };
+  const tiles = [
+    ["Alerts", fmt(w.alerts.length), delta(w.alerts.length, w.prev.length)],
+    ["Critical + high alerts", fmt(crit), delta(crit, critPrev)],
+    ["Incidents", fmt(cur.count), delta(cur.count, prev.count)],
+    ["Open incidents", fmt(cur.open), `<span>${cur.open ? "needs attention" : "queue clear"}</span>`],
+    ["MTTD", fmtMin(cur.mttd), delta(cur.mttd, prev.mttd)],
+    ["MTTR", fmtMin(cur.mttr), delta(cur.mttr, prev.mttr)],
+    ["Resolved within SLA", cur.sla == null ? "–" : `${cur.sla.toFixed(0)}%`, delta(cur.sla, prev.sla, false)],
+    ["False-positive rate", cur.fp == null ? "–" : `${cur.fp.toFixed(0)}%`, delta(cur.fp, prev.fp)],
+  ];
+  $("kpis").innerHTML = tiles.map(([l, v, d]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="delta">${d}</div></div>`).join("");
+}
+
+function render() {
+  const w = windowed();
+  const fmtD = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  $("source").textContent = `Data: ${state.source} · ${fmtD(w.start)} – ${fmtD(w.endDay - 1)} · ${fmt(w.alerts.length)} alerts in view`;
+  kpis(w);
+  dailyChart(w);
+  const byRule = new Map();
+  for (const a of w.alerts) { const r = byRule.get(a.rule) || { label: `${a.rule} · ${a.desc}`, full: a.desc, rule: a.rule, v: 0, level: a.level }; r.v++; byRule.set(a.rule, r); }
+  hbar("chartRules", [...byRule.values()].sort((a, b) => b.v - a.v).slice(0, 8), { labelW: 240,
+    tipFn: (r) => [["Rule ID", r.rule], ["Level", `${r.level} (${severity(r.level)})`], ["Alerts", fmt(r.v)]] });
+  const byTac = new Map();
+  for (const a of w.alerts) for (const t of a.tactics) byTac.set(t, (byTac.get(t) || 0) + 1);
+  hbar("chartTactics", [...byTac].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v), { labelW: 150 });
+  heatmap(w);
+  const byAgent = new Map();
+  for (const a of w.alerts) byAgent.set(a.agent, (byAgent.get(a.agent) || 0) + 1);
+  hbar("chartAgents", [...byAgent].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v).slice(0, 8), { labelW: 120 });
+  slaChart(w);
+  incidentTable(w);
+}
+
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+
+if (window.SOC_SAMPLE) setData(window.SOC_SAMPLE.alerts, window.SOC_SAMPLE.incidents, "synthetic sample (Wazuh-format)");
+else setData([], [], "no data – load a Wazuh alerts.json");
+</script>
+</body>
+</html>
